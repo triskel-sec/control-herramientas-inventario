@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0F766E">
+  <link rel="manifest" href="./manifest.json">
+  <title>Control de Herramientas e Inventario — Almacén Industrial</title>
+  <style>
+    :root { --bg:#F8FAFC; --surface:#FFFFFF; --border:#CBD5E1; --text:#0F172A; --muted:#475569; --teal:#0F766E; --amber:#B45309; --red:#DC2626; --green:#15803D; }
+    * { box-sizing:border-box; }
+    html, body { margin:0; padding:0; width:100%; overflow-x:hidden; background:var(--bg); color:var(--text); font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+    .topbar { background:var(--teal); color:#fff; padding:14px 16px; position:sticky; top:0; z-index:20; }
+    .wrap { max-width:1080px; margin:0 auto; }
+    .flex { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+    .tabs { background:#fff; border-bottom:2px solid #E2E8F0; padding:8px 12px; display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+    .tab { border:1.5px solid #CBD5E1; background:#fff; border-radius:10px; padding:10px 16px; font-weight:800; font-size:15px; cursor:pointer; }
+    .tab.active { background:var(--teal); color:#fff; border-color:var(--teal); }
+    .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:10px; margin:16px 0; }
+    .stat { background:#fff; border:1.5px solid #E2E8F0; border-radius:14px; padding:14px; }
+    .stat-lbl { font-size:13px; font-weight:700; color:var(--muted); }
+    .stat-val { font-size:28px; font-weight:900; margin-top:2px; }
+    .card { background:#fff; border:1.5px solid #E2E8F0; border-radius:16px; padding:18px; margin-bottom:14px; }
+    .row-card { border:1.5px solid #E2E8F0; border-radius:14px; padding:14px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+    .row-card.low { border-left:6px solid var(--red); background:#FEF2F2; }
+    .row-card.loan { border-left:6px solid var(--amber); }
+    .row-card.overdue { border-left:6px solid var(--red); background:#FEF2F2; }
+    .input, .select { width:100%; padding:11px 13px; font-size:15px; border:1.5px solid var(--border); border-radius:10px; outline:none; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    @media (max-width:600px) { .grid2 { grid-template-columns:1fr; } }
+    .btn { border:none; border-radius:10px; padding:11px 15px; font-size:14px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px; text-decoration:none; }
+    .btn-teal { background:var(--teal); color:#fff; }
+    .btn-green { background:var(--green); color:#fff; }
+    .btn-wa { background:#16A34A; color:#fff; }
+    .btn-soft { background:#E2E8F0; color:var(--text); }
+    .badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:800; }
+    .b-ok { background:#DCFCE7; color:#166534; }
+    .b-warn { background:#FEF3C7; color:#92400E; }
+    .b-red { background:#FEE2E2; color:#B91C1C; }
+    .sec { display:none; }
+    .sec.active { display:block; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap flex">
+      <div>
+        <div style="font-size:20px; font-weight:900;">🔧 Control de Herramientas e Inventario</div>
+        <div style="font-size:12.5px; opacity:0.9;">Préstamos de almacén, alertas de stock mínimo EPP y recordatorios por WhatsApp</div>
+      </div>
+      <button class="btn btn-soft" onclick="exportarCsv()">📥 Exportar CSV</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-t="prestamos" onclick="verTab('prestamos')">📋 Prestado (<span id="cntPrest">0</span>)</button>
+    <button class="tab" data-t="catalogo" onclick="verTab('catalogo')">🧰 Inventario y Stock</button>
+    <button class="tab" data-t="nuevo" onclick="verTab('nuevo')">➕ Nuevo Préstamo / Artículo</button>
+  </nav>
+
+  <main class="wrap" style="padding:0 14px 48px;">
+    <div class="stats">
+      <div class="stat"><div class="stat-lbl">🧰 Artículos en catálogo</div><div class="stat-val" id="stArt">0</div></div>
+      <div class="stat"><div class="stat-lbl">🟡 Préstamos activos</div><div class="stat-val" style="color:var(--amber);" id="stPrest">0</div></div>
+      <div class="stat"><div class="stat-lbl">🚨 Alertas de stock bajo</div><div class="stat-val" style="color:var(--red);" id="stBajo">0</div></div>
+    </div>
+
+    <section id="sec-prestamos" class="sec active">
+      <div class="card">
+        <h2 style="margin:0 0 12px; font-size:19px;">🟡 Herramientas Prestadas Pendientes de Devolución</h2>
+        <div id="listaPrestamos"></div>
+      </div>
+    </section>
+
+    <section id="sec-catalogo" class="sec">
+      <div class="card">
+        <div class="flex" style="margin-bottom:12px;">
+          <h2 style="margin:0; font-size:19px;">🧰 Inventario de Herramientas y EPP</h2>
+          <input id="fBuscar" class="input" style="max-width:260px;" placeholder="Buscar código o nombre..." oninput="render()">
+        </div>
+        <div id="listaCatalogo"></div>
+      </div>
+    </section>
+
+    <section id="sec-nuevo" class="sec">
+      <div class="grid2">
+        <div class="card">
+          <h2 style="margin:0 0 12px; font-size:18px;">🤝 Registrar Préstamo de Herramienta</h2>
+          <div style="margin-bottom:10px;"><label style="font-size:13px;font-weight:800;">Artículo disponible</label><select id="pItem" class="select"></select></div>
+          <div style="margin-bottom:10px;"><label style="font-size:13px;font-weight:800;">Trabajador responsable *</label><input id="pResp" class="input" placeholder="Ej. Luis Ramírez"></div>
+          <div class="grid2" style="margin-bottom:10px;">
+            <div><label style="font-size:13px;font-weight:800;">Área / Nave</label><input id="pArea" class="input" placeholder="Ej. Mantenimiento"></div>
+            <div><label style="font-size:13px;font-weight:800;">WhatsApp (10 dígitos)</label><input id="pTel" class="input" placeholder="8112345678"></div>
+          </div>
+          <div style="margin-bottom:12px;"><label style="font-size:13px;font-weight:800;">Fecha límite de devolución</label><input id="pLimite" type="date" class="input"></div>
+          <button class="btn btn-teal" style="width:100%; justify-content:center;" onclick="crearPrestamo()">✅ Entregar herramienta</button>
+        </div>
+
+        <div class="card">
+          <h2 style="margin:0 0 12px; font-size:18px;">➕ Alta de Herramienta / Consumible EPP</h2>
+          <div class="grid2" style="margin-bottom:10px;">
+            <div><label style="font-size:13px;font-weight:800;">Código</label><input id="aCod" class="input" placeholder="Ej. HER-009"></div>
+            <div><label style="font-size:13px;font-weight:800;">Tipo</label><select id="aTipo" class="select"><option>Herramienta</option><option>EPP / Consumible</option></select></div>
+          </div>
+          <div style="margin-bottom:10px;"><label style="font-size:13px;font-weight:800;">Nombre *</label><input id="aNom" class="input" placeholder="Ej. Taladro Inalámbrico 20V"></div>
+          <div class="grid2" style="margin-bottom:12px;">
+            <div><label style="font-size:13px;font-weight:800;">Stock disponible</label><input id="aStock" type="number" min="0" value="3" class="input"></div>
+            <div><label style="font-size:13px;font-weight:800;">Mínimo de alerta</label><input id="aMin" type="number" min="0" value="1" class="input"></div>
+          </div>
+          <button class="btn btn-green" style="width:100%; justify-content:center;" onclick="agregarArticulo()">💾 Guardar en catálogo</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+    const STORE = 'herramientas_inv_v1';
+    let DB = null;
+
+    function hoy(offsetDias) {
+      const d = new Date(Date.now() + (offsetDias || 0) * 86400000);
+      return d.toISOString().substring(0, 10);
+    }
+
+    function init() {
+      try { DB = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { DB = null; }
+      if (!DB) {
+        DB = {
+          articulos: [
+            { id: 'HER-001', nombre: 'Taladro Percutor Makita 18V', tipo: 'Herramienta', stock: 2, min: 1 },
+            { id: 'HER-002', nombre: 'Multímetro Digital Fluke', tipo: 'Herramienta', stock: 1, min: 1 },
+            { id: 'HER-003', nombre: 'Juego de Llaves Mixtas Milimétricas', tipo: 'Herramienta', stock: 3, min: 1 },
+            { id: 'EPP-001', nombre: 'Guantes Anticorte Nivel 5 (Par)', tipo: 'EPP / Consumible', stock: 4, min: 10 },
+            { id: 'EPP-002', nombre: 'Lentes de Seguridad Transparentes', tipo: 'EPP / Consumible', stock: 18, min: 8 },
+            { id: 'EPP-003', nombre: 'Tapones Auditivos (Caja)', tipo: 'EPP / Consumible', stock: 1, min: 3 }
+          ],
+          prestamos: [
+            { id: 'PR-101', idArt: 'HER-001', articulo: 'Taladro Percutor Makita 18V', responsable: 'Carlos Mendoza', area: 'Nave 2 - Mantenimiento', tel: '8112345678', fechaPrestamo: hoy(-2), fechaLimite: hoy(-1), devuelto: false },
+            { id: 'PR-102', idArt: 'HER-002', articulo: 'Multímetro Digital Fluke', responsable: 'Ing. Sofía Vargas', area: 'Automatización', tel: '8187654321', fechaPrestamo: hoy(0), fechaLimite: hoy(1), devuelto: false }
+          ]
+        };
+        guardar();
+      }
+      document.getElementById('pLimite').value = hoy(1);
+      render();
+    }
+
+    function guardar() { localStorage.setItem(STORE, JSON.stringify(DB)); }
+
+    function verTab(t) {
+      document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.t === t));
+      document.querySelectorAll('.sec').forEach(s => s.classList.toggle('active', s.id === 'sec-' + t));
+    }
+
+    function crearPrestamo() {
+      const idArt = document.getElementById('pItem').value;
+      const resp = document.getElementById('pResp').value.trim();
+      if (!idArt || !resp) { alert('Selecciona herramienta y escribe el responsable.'); return; }
+      const art = DB.articulos.find(a => a.id === idArt);
+      if (!art || art.stock <= 0) { alert('No hay stock disponible de ese artículo.'); return; }
+
+      art.stock -= 1;
+      DB.prestamos.unshift({
+        id: 'PR-' + Date.now(),
+        idArt: art.id,
+        articulo: art.nombre,
+        responsable: resp,
+        area: document.getElementById('pArea').value.trim() || 'Planta',
+        tel: document.getElementById('pTel').value.replace(/\D/g, ''),
+        fechaPrestamo: hoy(0),
+        fechaLimite: document.getElementById('pLimite').value || hoy(1),
+        devuelto: false
+      });
+      guardar();
+      document.getElementById('pResp').value = '';
+      document.getElementById('pArea').value = '';
+      document.getElementById('pTel').value = '';
+      render();
+      verTab('prestamos');
+    }
+
+    function devolver(idPr) {
+      const pr = DB.prestamos.find(p => p.id === idPr);
+      if (!pr) return;
+      if (!confirm('¿Confirmar devolución de "' + pr.articulo + '" por ' + pr.responsable + '?')) return;
+      pr.devuelto = true;
+      const art = DB.articulos.find(a => a.id === pr.idArt);
+      if (art) art.stock += 1;
+      guardar();
+      render();
+    }
+
+    function ajustarStock(idArt, delta) {
+      const art = DB.articulos.find(a => a.id === idArt);
+      if (!art) return;
+      art.stock = Math.max(0, art.stock + delta);
+      guardar();
+      render();
+    }
+
+    function agregarArticulo() {
+      const nombre = document.getElementById('aNom').value.trim();
+      if (!nombre) { alert('Escribe el nombre del artículo.'); return; }
+      const cod = document.getElementById('aCod').value.trim() || ('ART-' + (DB.articulos.length + 1));
+      DB.articulos.push({
+        id: cod,
+        nombre: nombre,
+        tipo: document.getElementById('aTipo').value,
+        stock: Math.max(0, parseInt(document.getElementById('aStock').value, 10) || 0),
+        min: Math.max(0, parseInt(document.getElementById('aMin').value, 10) || 1)
+      });
+      guardar();
+      document.getElementById('aCod').value = '';
+      document.getElementById('aNom').value = '';
+      render();
+      verTab('catalogo');
+    }
+
+    function exportarCsv() {
+      const rows = ['Codigo,Nombre,Tipo,Stock_Actual,Minimo_Alerta'].concat(
+        DB.articulos.map(a => [a.id, a.nombre, a.tipo, a.stock, a.min].map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','))
+      );
+      const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'inventario-almacen-' + hoy(0) + '.csv';
+      a.click();
+    }
+
+    function render() {
+      const activos = DB.prestamos.filter(p => !p.devuelto);
+      const bajos = DB.articulos.filter(a => a.stock <= a.min);
+
+      document.getElementById('cntPrest').textContent = activos.length;
+      document.getElementById('stArt').textContent = DB.articulos.length;
+      document.getElementById('stPrest').textContent = activos.length;
+      document.getElementById('stBajo').textContent = bajos.length;
+
+      // Select de artículos disponibles
+      document.getElementById('pItem').innerHTML = DB.articulos.map(a =>
+        '<option value="' + esc(a.id) + '"' + (a.stock <= 0 ? ' disabled' : '') + '>' +
+          esc(a.id + ' — ' + a.nombre + ' (Disp: ' + a.stock + ')') +
+        '</option>'
+      ).join('');
+
+      // Lista de préstamos
+      const lp = document.getElementById('listaPrestamos');
+      if (!activos.length) {
+        lp.innerHTML = '<div style="text-align:center; padding:18px; color:var(--muted);">✅ Todas las herramientas están en almacén.</div>';
+      } else {
+        const hoyStr = hoy(0);
+        lp.innerHTML = activos.map(p => {
+          const vencido = p.fechaLimite < hoyStr;
+          const msg = encodeURIComponent('🔧 Hola ' + p.responsable + ', recordatorio de almacén: tienes en préstamo "' + p.articulo + '" con fecha límite ' + p.fechaLimite + '. ¿Nos apoyas devolviéndolo cuando termines? ¡Gracias!');
+          return (
+            '<div class="row-card ' + (vencido ? 'overdue' : 'loan') + '">' +
+              '<div>' +
+                '<div style="font-size:17px; font-weight:900;">' + esc(p.articulo) + ' ' + (vencido ? '<span class="badge b-red">🚨 VENCIDO</span>' : '<span class="badge b-warn">En préstamo</span>') + '</div>' +
+                '<div style="font-size:14px; color:var(--muted); margin-top:3px;">👤 <b>' + esc(p.responsable) + '</b> (' + esc(p.area) + ') • Entregado: ' + esc(p.fechaPrestamo) + ' • Límite: <b>' + esc(p.fechaLimite) + '</b></div>' +
+              '</div>' +
+              '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+                (p.tel.length >= 10 ? '<a class="btn btn-wa" href="https://wa.me/52' + p.tel + '?text=' + msg + '" target="_blank">📲 Recordar WA</a>' : '') +
+                '<button class="btn btn-green" onclick="devolver(\'' + p.id + '\')">✅ Marcar devuelto</button>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+      }
+
+      // Catálogo
+      const q = (document.getElementById('fBuscar').value || '').toLowerCase().trim();
+      const filt = DB.articulos.filter(a => !q || (a.id + ' ' + a.nombre + ' ' + a.tipo).toLowerCase().includes(q));
+      document.getElementById('listaCatalogo').innerHTML = filt.map(a => {
+        const bajo = a.stock <= a.min;
+        return (
+          '<div class="row-card' + (bajo ? ' low' : '') + '">' +
+            '<div>' +
+              '<div style="font-size:17px; font-weight:900;">' + esc(a.nombre) + ' <span class="badge ' + (bajo ? 'b-red' : 'b-ok') + '">' + (bajo ? '🚨 Stock bajo' : 'Disponible') + '</span></div>' +
+              '<div style="font-size:14px; color:var(--muted);">Código: ' + esc(a.id) + ' • ' + esc(a.tipo) + ' • Mínimo alerta: ' + a.min + '</div>' +
+            '</div>' +
+            '<div style="display:flex; align-items:center; gap:8px;">' +
+              '<button class="btn btn-soft" onclick="ajustarStock(\'' + esc(a.id) + '\', -1)">−</button>' +
+              '<b style="font-size:20px; min-width:34px; text-align:center;">' + a.stock + '</b>' +
+              '<button class="btn btn-soft" onclick="ajustarStock(\'' + esc(a.id) + '\', 1)">+</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+    }
+
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    init();
+  </script>
+</body>
+</html>
